@@ -1,4 +1,4 @@
-// @ts-nocheck
+
 "use server";
 
 import { z } from "zod";
@@ -12,24 +12,16 @@ export type FormState = {
   claimId?: string;
   errors?: {
     [key in keyof Claim]?: string[];
-  };
+  } | { [key: string]: string[] | undefined };
 };
 
-function fileToDataURI(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = reject;
-    // This is a workaround to read the file buffer in Node.js environment
-    if (typeof window === 'undefined') {
-      // @ts-ignore
-      const buffer = Buffer.from(file.stream()._readableState.buffer.buffer);
-      resolve(`data:${file.type};base64,${buffer.toString('base64')}`);
-    } else {
-      reader.readAsDataURL(file);
-    }
-  });
+async function fileToDataURI(file: File): Promise<string> {
+  // Server-side or client-side, this conversion works universally for blobs/files.
+  const arrayBuffer = await file.arrayBuffer();
+  const buffer = Buffer.from(arrayBuffer);
+  return `data:${file.type};base64,${buffer.toString("base64")}`;
 }
+
 
 export async function submitClaimAction(
   prevState: FormState,
@@ -38,21 +30,20 @@ export async function submitClaimAction(
   // Artificial delay to show pending state
   await new Promise(resolve => setTimeout(resolve, 1000));
 
-  const photoFiles: File[] = [];
-  const formEntries = Object.fromEntries(formData.entries());
-
-  for (const [key, value] of formData.entries()) {
-      if (key.startsWith('photo') && value instanceof File && value.size > 0) {
-          photoFiles.push(value);
-      }
-  }
+  const rawData = Object.fromEntries(formData.entries());
   
-  const parsedData = claimSchema.safeParse({
-    ...formEntries,
-    acresAffected: Number(formEntries.acresAffected),
-    gpsLocation: JSON.parse(formEntries.gpsLocation as string),
+  // Use `getAll` to correctly retrieve all files from the input
+  const photoFiles = formData.getAll("photos").filter(p => p instanceof File && p.size > 0) as File[];
+
+  const dataToParse = {
+    ...rawData,
+    acresAffected: rawData.acresAffected ? Number(rawData.acresAffected) : undefined,
+    gpsLocation: rawData.gpsLocation ? JSON.parse(rawData.gpsLocation as string) : undefined,
+    dateOfLoss: rawData.dateOfLoss ? new Date(rawData.dateOfLoss as string) : undefined,
     photos: photoFiles,
-  });
+  };
+
+  const parsedData = claimSchema.safeParse(dataToParse);
 
   if (!parsedData.success) {
     return {
@@ -71,7 +62,7 @@ export async function submitClaimAction(
 
     const aiInput: CropDamageAnalysisInput = {
       photoDataUris,
-      description: claimData.description,
+      description: claimData.description || "No description provided.",
       cropType: claimData.cropType,
       acresAffected: claimData.acresAffected,
       villageName: claimData.villageName,
@@ -106,9 +97,10 @@ export async function submitClaimAction(
     };
   } catch (error) {
     console.error("Error processing claim:", error);
+    const message = error instanceof Error ? error.message : "An unexpected error occurred. Please try again.";
     return {
       success: false,
-      message: "An unexpected error occurred. Please try again.",
+      message,
     };
   }
 }

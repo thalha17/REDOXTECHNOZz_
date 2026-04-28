@@ -1,9 +1,9 @@
-// @ts-nocheck
+
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
 import { useFormState, useFormStatus } from "react-dom";
-import { useForm, Controller } from "react-hook-form";
+import { useForm, Controller, FieldError } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { claimSchema, Claim } from "@/lib/types";
 import { submitClaimAction, FormState } from "@/lib/actions";
@@ -38,10 +38,24 @@ const initialState: FormState = {
   message: "",
 };
 
+const getPhotoErrorMessage = (error: FieldError | FieldError[] | undefined) => {
+    if (!error) return null;
+    if (Array.isArray(error)) {
+        return error.map(e => e?.message).filter(Boolean).join(', ');
+    }
+    // @ts-ignore
+    if (error.message) return error.message;
+    // @ts-ignore
+    if (error.root?.message) return error.root.message;
+    return "Invalid photo(s).";
+}
+
+
 export function ClaimSubmissionForm() {
   const [formState, formAction] = useFormState(submitClaimAction, initialState);
   const { toast } = useToast();
   const formRef = useRef<HTMLFormElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const {
     control,
@@ -49,19 +63,25 @@ export function ClaimSubmissionForm() {
     setValue,
     watch,
     reset,
-    formState: { errors, isSubmitting },
+    formState: { errors },
   } = useForm<Claim>({
     resolver: zodResolver(claimSchema),
     defaultValues: {
       acresAffected: 5,
-      gpsLocation: { latitude: 0, longitude: 0 },
+      fullName: "",
+      phoneNumber: "",
+      villageName: "",
+      description: "",
       photos: [],
+      gpsLocation: { latitude: 0, longitude: 0 },
     },
   });
 
   const [previews, setPreviews] = useState<string[]>([]);
+  const [isLocating, setIsLocating] = useState(false);
   const acresAffected = watch("acresAffected");
   const photos = watch("photos");
+  const gpsLocation = watch("gpsLocation");
 
   useEffect(() => {
     if (formState.message) {
@@ -73,7 +93,9 @@ export function ClaimSubmissionForm() {
         });
         reset();
         setPreviews([]);
-        formRef.current?.reset();
+        if (fileInputRef.current) {
+          fileInputRef.current.value = "";
+        }
       } else {
         toast({
           variant: "destructive",
@@ -85,6 +107,7 @@ export function ClaimSubmissionForm() {
   }, [formState, toast, reset]);
   
   const handleGetLocation = () => {
+    setIsLocating(true);
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (position) => {
@@ -93,13 +116,16 @@ export function ClaimSubmissionForm() {
             longitude: position.coords.longitude,
           }, { shouldValidate: true });
           toast({ title: "Location captured successfully!" });
+          setIsLocating(false);
         },
         () => {
           toast({ variant: "destructive", title: "Unable to retrieve location. Please grant permission." });
+          setIsLocating(false);
         }
       );
     } else {
       toast({ variant: "destructive", title: "Geolocation is not supported by your browser." });
+      setIsLocating(false);
     }
   };
 
@@ -120,10 +146,18 @@ export function ClaimSubmissionForm() {
     setValue("photos", updatedFiles, { shouldValidate: true });
 
     const updatedPreviews = [...previews];
+    URL.revokeObjectURL(updatedPreviews[index]); // Clean up memory
     updatedPreviews.splice(index, 1);
     setPreviews(updatedPreviews);
+    
+    // This is a bit of a hack to allow re-adding the same file after removing it.
+    if(fileInputRef.current) {
+        fileInputRef.current.value = "";
+    }
   };
   
+  const photoErrorMessage = getPhotoErrorMessage(errors.photos);
+
   return (
     <Card className="w-full bg-card/90 backdrop-blur-sm">
       <CardHeader>
@@ -131,17 +165,15 @@ export function ClaimSubmissionForm() {
         <CardDescription>Fill out the details below to submit your claim. We are here to help.</CardDescription>
       </CardHeader>
       <CardContent>
-        <form ref={formRef} action={formAction} className="space-y-8">
+        <form ref={formRef} action={formAction} className="space-y-8" noValidate>
           
           <div className="grid md:grid-cols-2 gap-6">
-            {/* Full Name */}
             <div className="space-y-2">
               <Label htmlFor="fullName">Full Name</Label>
               <Controller name="fullName" control={control} render={({ field }) => <Input id="fullName" {...field} />} />
               {errors.fullName && <p className="text-destructive text-sm">{errors.fullName.message}</p>}
             </div>
 
-            {/* Phone Number */}
             <div className="space-y-2">
               <Label htmlFor="phoneNumber">Phone Number</Label>
               <Controller name="phoneNumber" control={control} render={({ field }) => <Input id="phoneNumber" type="tel" {...field} />} />
@@ -149,7 +181,6 @@ export function ClaimSubmissionForm() {
             </div>
           </div>
             
-          {/* Village Name */}
           <div className="space-y-2">
               <Label htmlFor="villageName">Village Name</Label>
               <Controller name="villageName" control={control} render={({ field }) => <Input id="villageName" {...field} />} />
@@ -157,7 +188,6 @@ export function ClaimSubmissionForm() {
             </div>
 
           <div className="grid md:grid-cols-2 gap-6">
-            {/* Crop Type */}
             <div className="space-y-2">
               <Label>Crop Type</Label>
               <Controller name="cropType" control={control} render={({ field }) => (
@@ -175,7 +205,6 @@ export function ClaimSubmissionForm() {
               {errors.cropType && <p className="text-destructive text-sm">{errors.cropType.message}</p>}
             </div>
 
-            {/* Cause of Loss */}
             <div className="space-y-2">
               <Label>Cause of Loss</Label>
               <Controller name="causeOfLoss" control={control} render={({ field }) => (
@@ -194,17 +223,15 @@ export function ClaimSubmissionForm() {
             </div>
           </div>
 
-          {/* Acres Affected */}
           <div className="space-y-3">
-            <Label>Acres Affected: <span className="font-bold text-primary">{acresAffected}</span></Label>
+            <Label>Acres Affected: <span className="font-bold text-primary">{acresAffected?.toFixed(1)}</span></Label>
             <Controller name="acresAffected" control={control} render={({ field }) => (
-                <Slider defaultValue={[5]} max={50} step={0.1} onValueChange={(value) => field.onChange(value[0])} />
+                <Slider value={[field.value]} max={50} step={0.1} onValueChange={(value) => field.onChange(value[0])} />
             )} />
             {errors.acresAffected && <p className="text-destructive text-sm">{errors.acresAffected.message}</p>}
           </div>
 
           <div className="grid md:grid-cols-2 gap-6">
-            {/* Date of Loss */}
             <div className="space-y-2">
                 <Label>Date of Loss</Label>
                 <Controller name="dateOfLoss" control={control} render={({ field }) => (
@@ -216,47 +243,63 @@ export function ClaimSubmissionForm() {
                         </Button>
                     </PopoverTrigger>
                     <PopoverContent className="w-auto p-0">
-                        <Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus />
+                        <Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus disabled={{after: new Date()}} />
                     </PopoverContent>
                     </Popover>
                 )} />
                 {errors.dateOfLoss && <p className="text-destructive text-sm">{errors.dateOfLoss.message}</p>}
             </div>
 
-            {/* GPS Location */}
             <div className="space-y-2">
                 <Label>GPS Location</Label>
                  <Controller name="gpsLocation" control={control} render={({ field }) => (
                     <div className="flex items-center gap-2">
-                        <Button type="button" variant="outline" onClick={handleGetLocation} className="w-full">
-                            <LocateFixed className="mr-2 h-4 w-4" />
-                            Capture Current Location
+                        <Button type="button" variant="outline" onClick={handleGetLocation} className="w-full" disabled={isLocating}>
+                            {isLocating ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <LocateFixed className="mr-2 h-4 w-4" />}
+                            {isLocating ? "Capturing..." : "Capture Current Location"}
                         </Button>
-                        {field.value.latitude !== 0 && <CheckCircle className="h-6 w-6 text-primary" />}
+                        {gpsLocation && gpsLocation.latitude !== 0 && <CheckCircle className="h-6 w-6 text-primary" />}
                     </div>
                 )} />
                 {errors.gpsLocation && <p className="text-destructive text-sm">{errors.gpsLocation.message}</p>}
             </div>
           </div>
 
-          {/* Description */}
           <div className="space-y-2">
             <Label htmlFor="description">Description (Optional)</Label>
-            <Controller name="description" control={control} render={({ field }) => <Textarea id="description" {...field} />} />
+            <Controller name="description" control={control} render={({ field }) => <Textarea id="description" placeholder="Describe the damage, any unusual signs, or recent weather events." {...field} />} />
           </div>
 
-          {/* Photo Upload */}
           <div className="space-y-2">
             <Label>Upload Photos (up to 3)</Label>
             <div className="rounded-lg border-2 border-dashed border-border p-6 text-center">
-                <UploadCloud className="mx-auto h-12 w-12 text-muted-foreground" />
-                <p className="mt-2 text-sm text-muted-foreground">Drag & drop files here, or click to select files</p>
-                <Input id="photos" type="file" multiple accept="image/*" className="sr-only" onChange={handleFileChange} disabled={previews.length >= 3} />
-                <label htmlFor="photos" className="mt-4 inline-block cursor-pointer rounded-md bg-secondary px-4 py-2 text-sm font-medium text-secondary-foreground hover:bg-secondary/80">
-                    Select Files
-                </label>
+                <Controller
+                    control={control}
+                    name="photos"
+                    render={({ field }) => (
+                        <>
+                            <UploadCloud className="mx-auto h-12 w-12 text-muted-foreground" />
+                            <p className="mt-2 text-sm text-muted-foreground">Drag & drop files here, or click to select files</p>
+                            <Input 
+                                {...field}
+                                value={undefined} // RHF controls the value
+                                ref={fileInputRef}
+                                id="photos" 
+                                type="file" 
+                                multiple 
+                                accept="image/*" 
+                                className="sr-only" 
+                                onChange={handleFileChange} 
+                                disabled={previews.length >= 3}
+                             />
+                            <label htmlFor="photos" className={cn("mt-4 inline-block cursor-pointer rounded-md bg-secondary px-4 py-2 text-sm font-medium text-secondary-foreground hover:bg-secondary/80", previews.length >= 3 && "opacity-50 cursor-not-allowed")}>
+                                Select Files
+                            </label>
+                        </>
+                    )}
+                />
             </div>
-            {errors.photos && <p className="text-destructive text-sm">{Array.isArray(errors.photos) ? errors.photos.map(p => p.message).join(', ') : errors.photos.message}</p>}
+            {photoErrorMessage && <p className="text-destructive text-sm">{photoErrorMessage}</p>}
             
             {previews.length > 0 && (
                 <div className="mt-4 grid grid-cols-3 gap-4">
