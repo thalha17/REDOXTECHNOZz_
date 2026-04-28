@@ -1,3 +1,52 @@
 {
-  "placeholderImages": []
+  "placeholderImages": [
+    {
+      "id": "hero-background",
+      "description": "A lush green field under a clear blue sky, representing agriculture in India.",
+      "imageUrl": "https://picsum.photos/seed/1/1920/1080",
+      "imageHint": "indian agriculture"
+    },
+    {
+      "id": "officer-avatar-1",
+      "description": "Avatar for an agricultural officer.",
+      "imageUrl": "https://picsum.photos/seed/101/100/100",
+      "imageHint": "portrait person"
+    },
+    {
+      "id": "officer-avatar-2",
+      "description": "Avatar for another agricultural officer.",
+      "imageUrl": "https://picsum.photos/seed/102/100/100",
+      "imageHint": "portrait person"
+    },
+    {
+      "id": "rice-paddy",
+      "description": "A close-up of a damaged rice paddy.",
+      "imageUrl": "https://picsum.photos/seed/201/600/400",
+      "imageHint": "rice paddy"
+    },
+    {
+      "id": "wheat-field",
+      "description": "A wheat field showing signs of drought.",
+      "imageUrl": "https://picsum.photos/seed/202/600/400",
+      "imageHint": "wheat drought"
+    },
+    {
+      "id": "cotton-boll",
+      "description": "A cotton plant with pest-damaged bolls.",
+      "imageUrl": "https://picsum.photos/seed/203/600/400",
+      "imageHint": "cotton pest"
+    },
+    {
+      "id": "sugarcane-flood",
+      "description": "A sugarcane field partially submerged in water.",
+      "imageUrl": "https://picsum.photos/seed/204/600/400",
+      "imageHint": "sugarcane flood"
+    },
+    {
+      "id": "map-placeholder",
+      "description": "A placeholder image for a map showing nearby agricultural offices.",
+      "imageUrl": "https://picsum.photos/seed/301/1200/800",
+      "imageHint": "map"
+    }
+  ]
 }
